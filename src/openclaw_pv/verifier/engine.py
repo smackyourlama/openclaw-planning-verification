@@ -113,10 +113,7 @@ class VerificationEngine:
             )]
 
         # Handle dict of files or single code string
-        if isinstance(code, dict):
-            code_files = code
-        else:
-            code_files = {"main.py": str(code)}
+        code_files = code if isinstance(code, dict) else {"main.py": str(code)}
 
         # Syntax check
         for filename, code_str in code_files.items():
@@ -162,8 +159,8 @@ class VerificationEngine:
         """Run pytest on code."""
         try:
             # Write files to temp directory
-            import tempfile
             import os
+            import tempfile
 
             with tempfile.TemporaryDirectory() as tmpdir:
                 for fname, content in code_files.items():
@@ -209,8 +206,8 @@ class VerificationEngine:
     async def _run_linter(self, code_files: dict[str, str]) -> VerificationResult:
         """Run ruff linter."""
         try:
-            import tempfile
             import os
+            import tempfile
 
             with tempfile.TemporaryDirectory() as tmpdir:
                 for fname, content in code_files.items():
@@ -250,8 +247,8 @@ class VerificationEngine:
     async def _run_security_check(self, code_files: dict[str, str]) -> VerificationResult:
         """Run bandit security check."""
         try:
-            import tempfile
             import os
+            import tempfile
 
             with tempfile.TemporaryDirectory() as tmpdir:
                 for fname, content in code_files.items():
@@ -273,7 +270,7 @@ class VerificationEngine:
                     data = json.loads(result.stdout) if result.stdout else {"results": []}
                     issues = len(data.get("results", []))
                     high_issues = len([r for r in data.get("results", []) if r.get("issue_severity") == "HIGH"])
-                except:
+                except (ValueError, KeyError, TypeError):
                     issues = 0
                     high_issues = 0
 
@@ -302,7 +299,7 @@ class VerificationEngine:
 
         sources = output.get("sources", [])
         claims = output.get("claims", [])
-        content = str(output.get("content", ""))
+        str(output.get("content", ""))
 
         # Check for sources
         if claims and not sources:

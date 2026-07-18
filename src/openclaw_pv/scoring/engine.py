@@ -100,7 +100,7 @@ class QualityScorer:
         total_checks = 0
         passed_checks = 0
 
-        for task_id, summary in verification_results.items():
+        for _task_id, summary in verification_results.items():
             for check in summary.checks:
                 total_checks += 1
                 if check.passed:

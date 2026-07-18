@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import time
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any
 
 from openclaw_pv.core.config import get_settings
 from openclaw_pv.core.logging import get_logger
-from openclaw_pv.core.models import Task, TaskGraph, TaskStatus, ProgressSnapshot
+from openclaw_pv.core.models import ProgressSnapshot, Task, TaskGraph, TaskStatus
 
 log = get_logger(__name__)
 
@@ -30,7 +31,7 @@ class ExecutionManager:
     def __init__(
         self,
         runners: dict[str, TaskRunner] | None = None,
-        progress_callback: Optional[Callable[[ProgressSnapshot], None]] = None,
+        progress_callback: Callable[[ProgressSnapshot], None] | None = None,
     ):
         self.settings = get_settings()
         self.runners = runners or {}
@@ -106,7 +107,7 @@ class ExecutionManager:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         wave_results = {}
-        for task, result in zip(wave, results):
+        for task, result in zip(wave, results, strict=False):
             if isinstance(result, Exception):
                 log.error("executor.task_failed", task_id=task.id, error=str(result))
                 task.status = TaskStatus.FAILED
@@ -135,7 +136,7 @@ class ExecutionManager:
             raise ValueError(f"No runner for task type: {task.type}")
 
         task.status = TaskStatus.RUNNING
-        task.started_at = time.time()
+        task.started_at = datetime.utcnow()
 
         # Build task context
         task_context = {
@@ -156,11 +157,10 @@ class ExecutionManager:
                 if await runner.validate(task, output):
                     task.status = TaskStatus.COMPLETED
                     task.output_data = output
-                    task.completed_at = time.time()
+                    task.completed_at = datetime.utcnow()
                     log.info("executor.completed", task_id=task.id)
                     return task.id, output
-                else:
-                    raise ValueError("Output validation failed")
+                raise ValueError("Output validation failed")
 
             except Exception as e:
                 task.retry_count = attempt + 1
@@ -173,7 +173,7 @@ class ExecutionManager:
                     await asyncio.sleep(wait_time)
                 else:
                     task.status = TaskStatus.FAILED
-                    task.completed_at = time.time()
+                    task.completed_at = datetime.utcnow()
                     log.error("executor.failed", task_id=task.id, error=str(e))
                     raise
 
@@ -194,12 +194,12 @@ class ExecutionManager:
         snapshot = ProgressSnapshot(
             plan_id=graph.plan_id,
             total_tasks=len(graph.tasks),
-            completed_tasks=sum(1 for s in statuses if s == TaskStatus.COMPLETED),
-            failed_tasks=sum(1 for s in statuses if s == TaskStatus.FAILED),
-            running_tasks=sum(1 for s in statuses if s == TaskStatus.RUNNING),
-            pending_tasks=sum(1 for s in statuses if s == TaskStatus.PENDING),
-            current_phase=f"Wave {current_wave + 1}/{total_waves}",
-            verification_status="pending",
+            completed=sum(1 for s in statuses if s == TaskStatus.COMPLETED),
+            failed=sum(1 for s in statuses if s == TaskStatus.FAILED),
+            running=sum(1 for s in statuses if s == TaskStatus.RUNNING),
+            pending=sum(1 for s in statuses if s == TaskStatus.PENDING),
+            blocked=sum(1 for s in statuses if s == TaskStatus.BLOCKED),
+            phase="execution",
         )
         self.progress_callback(snapshot)
 

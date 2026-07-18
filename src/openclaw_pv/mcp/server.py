@@ -6,30 +6,28 @@ import asyncio
 import json
 from typing import Any
 
-from mcp.server import Server, NotificationOptions
+from mcp.server import NotificationOptions, Server
 from mcp.server.models import InitializationOptions
 from mcp.server.stdio import stdio_server
-from mcp.types import Tool, TextContent
+from mcp.types import TextContent, Tool
 
+from openclaw_pv.audit.logger import AuditLogger
 from openclaw_pv.core.config import get_settings
 from openclaw_pv.core.logging import configure_logging, get_logger
-from openclaw_pv.planner.engine import PlannerEngine
-from openclaw_pv.decomposer.engine import TaskDecomposer
-from openclaw_pv.executor.manager import ExecutionManager
-from openclaw_pv.verifier.engine import VerificationEngine
-from openclaw_pv.corrector.engine import CorrectionEngine
-from openclaw_pv.scoring.engine import QualityScorer
-from openclaw_pv.audit.logger import AuditLogger
-from openclaw_pv.progress.tracker import ProgressTracker
 from openclaw_pv.core.models import (
     Plan,
     Task,
     TaskGraph,
     TaskStatus,
-    TaskType,
     VerificationSummary,
-    QualityScore,
 )
+from openclaw_pv.corrector.engine import CorrectionEngine
+from openclaw_pv.decomposer.engine import TaskDecomposer
+from openclaw_pv.executor.manager import ExecutionManager
+from openclaw_pv.planner.engine import PlannerEngine
+from openclaw_pv.progress.tracker import ProgressTracker
+from openclaw_pv.scoring.engine import QualityScorer
+from openclaw_pv.verifier.engine import VerificationEngine
 
 log = get_logger(__name__)
 
@@ -173,22 +171,21 @@ class PlanningVerificationServer:
         try:
             if name == "planning_create_plan":
                 return await self._create_plan(arguments)
-            elif name == "planning_review_plan":
+            if name == "planning_review_plan":
                 return await self._review_plan(arguments)
-            elif name == "execution_run_task":
+            if name == "execution_run_task":
                 return await self._run_task(arguments)
-            elif name == "verification_verify_output":
+            if name == "verification_verify_output":
                 return await self._verify_output(arguments)
-            elif name == "verification_generate_score":
+            if name == "verification_generate_score":
                 return await self._generate_score(arguments)
-            elif name == "correction_retry_task":
+            if name == "correction_retry_task":
                 return await self._retry_task(arguments)
-            elif name == "audit_store_log":
+            if name == "audit_store_log":
                 return await self._store_log(arguments)
-            elif name == "progress_status":
+            if name == "progress_status":
                 return await self._get_status(arguments)
-            else:
-                return [TextContent(type="text", text=f"Unknown tool: {name}")]
+            return [TextContent(type="text", text=f"Unknown tool: {name}")]
         except Exception as e:
             log.exception("mcp.tool.error", tool=name)
             return [TextContent(type="text", text=f"Error: {e}")]
@@ -203,7 +200,7 @@ class PlanningVerificationServer:
 
         self.plans[plan.id] = plan
         self.task_graphs[plan.id] = graph
-        self.task_statuses[plan.id] = {tid: task for tid, task in graph.tasks.items()}
+        self.task_statuses[plan.id] = dict(graph.tasks.items())
 
         await self.audit.log(
             event_type="plan_created",
@@ -411,8 +408,8 @@ class PlanningVerificationServer:
 _server: PlanningVerificationServer | None = None
 
 
-async def run() -> None:
-    """Run MCP server."""
+async def serve() -> None:
+    """Async entrypoint — run the MCP stdio server."""
     global _server
     _server = PlanningVerificationServer()
     await _server.initialize()
@@ -442,5 +439,10 @@ async def run() -> None:
         )
 
 
+def run() -> None:
+    """Sync entrypoint used by the ``pvs-mcp`` console script."""
+    asyncio.run(serve())
+
+
 if __name__ == "__main__":
-    asyncio.run(run())
+    run()

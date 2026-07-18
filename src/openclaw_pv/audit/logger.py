@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import contextlib
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from openclaw_pv.core.config import get_settings
@@ -33,10 +32,8 @@ class AuditLogger:
         """Stop and flush remaining."""
         if self._flush_task:
             self._flush_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._flush_task
-            except asyncio.CancelledError:
-                pass
         await self._flush()
         log.info("audit.stopped")
 
@@ -96,31 +93,41 @@ class AuditLogger:
         since: datetime | None = None,
         limit: int = 1000,
     ) -> list[AuditLogEntry]:
-        """Query audit log."""
-        log_path = self.settings.logs_dir / "audit.log"
-        if not log_path.exists():
-            return []
+        """Query the audit log (in-memory buffer + flushed disk entries)."""
 
-        results = []
-        with log_path.open() as f:
-            for line in f:
-                if len(results) >= limit:
-                    break
-                try:
-                    entry = AuditLogEntry.model_validate_json(line.strip())
-                    if plan_id and entry.plan_id != plan_id:
+        def _matches(entry: AuditLogEntry) -> bool:
+            if plan_id and entry.plan_id != plan_id:
+                return False
+            if task_id and entry.task_id != task_id:
+                return False
+            if event_type and entry.event_type != event_type:
+                return False
+            return not (since and entry.timestamp < since)
+
+        results: list[AuditLogEntry] = []
+        seen: set[str] = set()
+
+        # In-memory buffer first — entries logged but not yet flushed.
+        for entry in self._buffer:
+            if _matches(entry) and entry.id not in seen:
+                results.append(entry)
+                seen.add(entry.id)
+
+        log_path = self.settings.logs_dir / "audit.log"
+        if log_path.exists():
+            with log_path.open() as f:
+                for line in f:
+                    try:
+                        entry = AuditLogEntry.model_validate_json(line.strip())
+                    except Exception:
                         continue
-                    if task_id and entry.task_id != task_id:
-                        continue
-                    if event_type and entry.event_type != event_type:
-                        continue
-                    if since and entry.timestamp < since:
+                    if entry.id in seen or not _matches(entry):
                         continue
                     results.append(entry)
-                except Exception:
-                    continue
+                    seen.add(entry.id)
 
-        return sorted(results, key=lambda e: e.timestamp, reverse=True)
+        results.sort(key=lambda e: e.timestamp, reverse=True)
+        return results[:limit]
 
     def get_plan_summary(self, plan_id: str) -> dict[str, Any]:
         """Get execution summary for a plan."""
@@ -129,8 +136,8 @@ class AuditLogger:
         return {
             "plan_id": plan_id,
             "total_events": len(entries),
-            "event_types": list(set(e.event_type.value for e in entries)),
+            "event_types": list({e.event_type.value for e in entries}),
             "start_time": min(e.timestamp for e in entries) if entries else None,
             "end_time": max(e.timestamp for e in entries) if entries else None,
-            "tasks": list(set(e.task_id for e in entries if e.task_id)),
+            "tasks": list({e.task_id for e in entries if e.task_id}),
         }

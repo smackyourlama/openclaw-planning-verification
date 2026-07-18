@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from openclaw_pv.core.config import get_settings
@@ -167,10 +166,11 @@ class PlannerEngine:
         if not plan.required_tools:
             warnings.append("No tools specified")
 
-        if not plan.required_files and not plan.metadata.get("context", {}).get("repo"):
+        meta = plan.metadata or {}
+        if not plan.required_files and not (meta.get("context") or {}).get("repo"):
             warnings.append("No files or repository specified")
 
-        if len(plan.metadata.get("suggested_task_types", [])) == 1:
+        if len(meta.get("suggested_task_types", [])) == 1:
             warnings.append("Only one task type detected - plan may be too simple")
 
         return {

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, Optional
 
 from openclaw_pv.core.config import get_settings
 from openclaw_pv.core.logging import get_logger
@@ -18,16 +19,16 @@ class ProgressTracker:
 
     def __init__(
         self,
-        display_callback: Optional[Callable[[ProgressSnapshot], None]] = None,
+        display_callback: Callable[[ProgressSnapshot], None] | None = None,
     ):
         self.settings = get_settings()
         self.display_callback = display_callback
-        self._current_plan: Optional[Plan] = None
+        self._current_plan: Plan | None = None
         self._tasks: dict[str, Task] = {}
         self._phase = "planning"
         self._start_time = datetime.utcnow()
         self._last_update = 0.0
-        self._update_task: Optional[asyncio.Task] = None
+        self._update_task: asyncio.Task | None = None
 
     def start(self, plan: Plan, tasks: dict[str, Task]) -> None:
         """Start tracking a new plan."""
@@ -72,7 +73,7 @@ class ProgressTracker:
                 running=0,
                 pending=0,
                 blocked=0,
-                phase="idle",
+                phase="planning",
             )
 
         tasks = list(self._tasks.values())
@@ -143,7 +144,7 @@ class ConsoleProgressDisplay:
     def __init__(self, tracker: ProgressTracker):
         self.tracker = tracker
         self._running = False
-        self._task: Optional[asyncio.Task] = None
+        self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
         """Start display loop."""
@@ -155,14 +156,11 @@ class ConsoleProgressDisplay:
         self._running = False
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
 
     async def _loop(self) -> None:
         """Display update loop."""
-        import sys
         while self._running:
             # Clear previous lines (approximate)
             print("\033[2J\033[H", end="")  # Clear screen, move to home

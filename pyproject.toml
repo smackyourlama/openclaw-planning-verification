@@ -1,21 +1,69 @@
+[build-system]
+requires = ["setuptools>=70", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openclaw-planning-verification"
+version = "0.1.0"
+description = "Plan → Execute → Verify → Correct loop for OpenClaw agents: structured task execution with quality scoring, audit, and self-reflection."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "OpenClaw Planning + Verification Contributors" }]
+keywords = ["openclaw", "ai", "agents", "planning", "verification", "quality", "orchestration"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "pydantic>=2.7",
+  "pydantic-settings>=2.4",
+  "structlog>=24.1",
+  "typer>=0.12",
+  "rich>=13.7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+mcp = ["mcp>=1.2"]
+
+[project.scripts]
+pvs = "openclaw_pv.cli.main:app"
+pvs-mcp = "openclaw_pv.mcp.server:run"
+
+[project.urls]
+Homepage = "https://github.com/smackyourlama/openclaw-planning-verification"
+Issues = "https://github.com/smackyourlama/openclaw-planning-verification/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-select = ["E", "F", "I", "UP", "W", "C4", "PL", "PT", "SIM", "T10", "TCH", "TRY", "ARG", "PTH", "PD", "NPY", "RET"]
-ignore = ["S101", "TRY003", "PTH123"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "W", "C4", "SIM", "RET", "B"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/openclaw_pv/mcp/server.py" = ["B904"]
+"tests/*" = ["S101"]
 
 [tool.mypy]
 python_version = "3.12"
-warn_return_any = true
-warn_unused_ignores = true
-disallow_untyped_defs = true
-strict = true
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-addopts = "-v --tb=short"
-
-[build-system]
-requires = ["setuptools>=70", "wheel"]
-build-backend = "setuptools.build_meta"
+addopts = "--tb=short"

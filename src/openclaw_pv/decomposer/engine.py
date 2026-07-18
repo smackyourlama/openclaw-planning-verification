@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from openclaw_pv.core.logging import get_logger
-from openclaw_pv.core.models import Plan, Task, TaskGraph, TaskStatus, TaskType
+from openclaw_pv.core.models import Plan, Task, TaskGraph, TaskType
 
 log = get_logger(__name__)
 
@@ -97,10 +97,10 @@ class TaskDecomposer:
         else:
             tasks_data = self._heuristic_decompose(plan, primary_type)
 
-        graph = TaskGraph()
+        graph = TaskGraph(plan_id=plan.id)
         task_id_map = {}
 
-        for i, task_data in enumerate(tasks_data):
+        for _i, task_data in enumerate(tasks_data):
             task = Task(
                 plan_id=plan.id,
                 name=task_data["name"],

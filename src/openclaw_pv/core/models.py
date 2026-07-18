@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
-class TaskStatus(str, enum.Enum):
+class TaskStatus(enum.StrEnum):
     """Task execution status."""
 
     PENDING = "pending"
@@ -22,7 +22,7 @@ class TaskStatus(str, enum.Enum):
     SKIPPED = "skipped"
 
 
-class TaskType(str, enum.Enum):
+class TaskType(enum.StrEnum):
     """Type of task for specialized execution."""
 
     CODE = "code"
@@ -36,7 +36,7 @@ class TaskType(str, enum.Enum):
     GENERAL = "general"
 
 
-class VerificationType(str, enum.Enum):
+class VerificationType(enum.StrEnum):
     """Type of verification check."""
 
     REQUIREMENT = "requirement"
@@ -54,7 +54,7 @@ class VerificationType(str, enum.Enum):
     DOCS_COMPLETENESS = "docs_completeness"
 
 
-class CorrectionStrategyType(str, enum.Enum):
+class CorrectionStrategyType(enum.StrEnum):
     """Type of correction strategy."""
 
     CODE_FIX = "code_fix"
@@ -65,7 +65,7 @@ class CorrectionStrategyType(str, enum.Enum):
     RESTRUCTURE = "restructure"
 
 
-class QualityDimension(str, enum.Enum):
+class QualityDimension(enum.StrEnum):
     """Quality scoring dimensions."""
 
     ACCURACY = "accuracy"
@@ -75,7 +75,7 @@ class QualityDimension(str, enum.Enum):
     PERFORMANCE = "performance"
 
 
-class AuditEventType(str, enum.Enum):
+class AuditEventType(enum.StrEnum):
     """Types of audit log events."""
 
     PLAN_CREATED = "plan_created"
@@ -110,8 +110,12 @@ class ExecutionPlan(BaseModel):
     required_tools: list[str] = Field(default_factory=list)
     required_files: list[str] = Field(default_factory=list)
     success_criteria: list[str] = Field(default_factory=list)
-    task_graph: "TaskGraph | None" = None
+    task_graph: TaskGraph | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+# Backwards/ergonomic alias — modules refer to the plan type as ``Plan``.
+Plan = ExecutionPlan
 
 
 class Task(BaseModel):
@@ -134,8 +138,8 @@ class Task(BaseModel):
     max_retries: int = 3
     started_at: datetime | None = None
     completed_at: datetime | None = None
-    verification_results: list["VerificationResult"] = Field(default_factory=list)
-    corrections: list["Correction"] = Field(default_factory=list)
+    verification_results: list[VerificationResult] = Field(default_factory=list)
+    corrections: list[Correction] = Field(default_factory=list)
     quality_scores: dict[QualityDimension, float] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -143,11 +147,17 @@ class Task(BaseModel):
         """Check if all dependencies are satisfied."""
         return all(dep in completed_task_ids for dep in self.dependencies)
 
+    def can_run(self, completed_task_ids: set[str]) -> bool:
+        """Alias for :meth:`can_execute` used by the executor and MCP server."""
+        return self.can_execute(completed_task_ids)
+
 
 class TaskGraph(BaseModel):
     """DAG of tasks with dependencies."""
 
+    plan_id: str = ""
     tasks: dict[str, Task] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     def add_task(self, task: Task) -> None:
         self.tasks[task.id] = task
@@ -161,11 +171,12 @@ class TaskGraph(BaseModel):
 
     def topological_order(self) -> list[Task]:
         """Return tasks in topological order."""
-        # Kahn's algorithm
-        in_degree = {tid: 0 for tid in self.tasks}
-        for task in self.tasks.values():
-            for dep in task.dependencies:
-                in_degree[dep] = in_degree.get(dep, 0) + 1
+        # Kahn's algorithm — a task's in-degree is the count of its own
+        # dependencies that exist in this graph.
+        in_degree = {
+            tid: sum(1 for dep in task.dependencies if dep in self.tasks)
+            for tid, task in self.tasks.items()
+        }
 
         queue = [tid for tid, deg in in_degree.items() if deg == 0]
         result = []
@@ -265,6 +276,32 @@ class QualityScore(BaseModel):
         self.overall = round(total, 1)
         self.passed_threshold = self.overall >= threshold
         self.threshold = threshold
+
+    @classmethod
+    def from_components(
+        cls,
+        accuracy: float,
+        completeness: float,
+        maintainability: float,
+        security: float,
+        performance: float,
+        plan_id: str = "",
+        threshold: float = 8.5,
+    ) -> QualityScore:
+        """Build a QualityScore from the five named quality dimensions."""
+        score = cls(
+            plan_id=plan_id,
+            dimensions={
+                QualityDimension.ACCURACY: accuracy,
+                QualityDimension.COMPLETENESS: completeness,
+                QualityDimension.MAINTAINABILITY: maintainability,
+                QualityDimension.SECURITY: security,
+                QualityDimension.PERFORMANCE: performance,
+            },
+            threshold=threshold,
+        )
+        score.compute_overall(threshold)
+        return score
 
 
 class AuditLogEntry(BaseModel):
