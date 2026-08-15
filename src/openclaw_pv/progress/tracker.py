@@ -51,7 +51,11 @@ class ProgressTracker:
 
     def _maybe_update(self) -> None:
         """Throttled update."""
-        now = asyncio.get_event_loop().time() if asyncio.get_event_loop().is_running() else 0
+        try:
+            loop = asyncio.get_running_loop()
+            now = loop.time()
+        except RuntimeError:
+            now = 0
         if now - self._last_update >= self.settings.progress_update_interval:
             self._last_update = now
             self._emit()
